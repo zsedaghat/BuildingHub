@@ -20,6 +20,16 @@ if (builder.Environment.IsDevelopment())
         DevelopmentSmsSender>();
 }
 
+// Register authentication and authorization
+builder.Services.AddBuildingHubAuthentication();
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddScoped<
+        ISmsSender,
+        DevelopmentSmsSender>();
+}
+
 var app = builder.Build();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -29,8 +39,32 @@ app.UseHttpsRedirection();
 app.UseSwagger();
 app.UseSwaggerUI();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet(
+        "/_dev/auth-check",
+        (HttpContext context) =>
+        {
+            var user = context.User;
+
+            return Results.Ok(new
+            {
+                UserId = user.FindFirst("sub")?.Value,
+                SessionId = user.FindFirst("sid")?.Value
+            });
+        })
+        .RequireAuthorization();
+}
+
 app.MapControllers();
 
 app.MapGet("/", () => "BuildingHub API is running!");
 
 app.Run();
+
+public partial class Program
+{
+}

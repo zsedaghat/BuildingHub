@@ -1,4 +1,6 @@
-﻿using BuildingHub.SharedKernel.Domain;
+﻿
+using BuildingHub.SharedKernel.Domain;
+using BuildingHub.Modules.Community.Domain.Enums;
 
 namespace BuildingHub.Modules.Community.Domain.Entities;
 
@@ -11,6 +13,8 @@ public class Building : Entity
     public string? Description { get; private set; }
 
     public int DisplayOrder { get; private set; }
+
+    public BuildingSettings Settings { get; private set; } = null!;
 
     private Building()
     {
@@ -26,6 +30,8 @@ public class Building : Entity
         Name = name;
         Description = description;
         DisplayOrder = displayOrder;
+
+        Settings = BuildingSettings.Create(Id);
     }
 
     public static Building Create(
@@ -64,5 +70,18 @@ public class Building : Entity
         Name = name;
         Description = description;
         DisplayOrder = displayOrder;
+    }
+
+    public void UpdateSettings(
+        BuildingMembershipApprovalMode membershipApprovalMode,
+        bool managerCanAddUnitMembers,
+        HouseholdMemberInvitationPolicy householdMemberInvitationPolicy,
+        HouseholdInvitationApprovalMode householdInvitationApprovalMode)
+    {
+        Settings.Update(
+            membershipApprovalMode,
+            managerCanAddUnitMembers,
+            householdMemberInvitationPolicy,
+            householdInvitationApprovalMode);
     }
 }

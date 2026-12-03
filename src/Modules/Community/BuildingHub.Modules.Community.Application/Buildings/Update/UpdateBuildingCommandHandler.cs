@@ -16,9 +16,9 @@ public sealed class UpdateBuildingCommandHandler
         UpdateBuildingCommand command,
         CancellationToken cancellationToken = default)
     {
-        var building = await _repository.GetByIdAsync(
-            command.Id,
-            cancellationToken);
+        var building = await _repository.GetByIdWithSettingsAsync(
+     command.Id,
+     cancellationToken);
 
         if (building is null)
             return null;

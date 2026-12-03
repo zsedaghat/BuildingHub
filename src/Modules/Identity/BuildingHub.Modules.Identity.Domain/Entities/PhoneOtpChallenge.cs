@@ -1,5 +1,7 @@
 ﻿
-namespace BuildingHub.Modules.Identity.Infrastructure.Identity;
+using BuildingHub.Modules.Identity.Domain.Enums;
+
+namespace BuildingHub.Modules.Identity.Domain.Entities;
 
 public sealed class PhoneOtpChallenge
 {

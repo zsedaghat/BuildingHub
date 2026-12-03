@@ -1,0 +1,125 @@
+# ADR-002: Tenant Isolation and Community Ownership
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+
+## Context
+
+BuildingHub is a multi-tenant SaaS platform.
+
+A Tenant represents an independent customer, which may be:
+
+- An individual building manager.
+- A residential building owner.
+- A property management company.
+- An organization managing multiple communities.
+
+Each Tenant may own or manage multiple Communities.
+
+Each Community may contain multiple Buildings, Floors and Units.
+
+The platform must guarantee strict data isolation between Tenants.
+
+## Decision
+
+Tenant ownership of Communities will be managed by the Tenancy module through the `tenant_community_assignment` entity.
+
+The assignment table is the single source of truth for Community ownership and management assignment.
+
+The Community module must not contain a `TenantId` ownership property.
+
+## Ownership Model
+
+The ownership relationship is:
+
+Tenant → TenantCommunityAssignment → Community → Building → Unit
+
+A Tenant may have multiple active Community assignments.
+
+Community ownership and assignment history must be preserved.
+
+## Database Rules
+
+1. `tenant_community_assignment` belongs to the Tenancy schema.
+2. `community_id` is a logical reference to Community.
+3. `tenant_id` references the Tenant within the Tenancy module.
+4. Only one open assignment per Community is permitted.
+5. Historical assignments must remain available.
+6. Assignment changes must be transactional.
+7. Physical deletion of a Community with financial history is prohibited.
+
+## Tenant Isolation
+
+All tenant-scoped operations must validate:
+
+- Authenticated user identity.
+- Active Tenant membership.
+- Membership scope.
+- Active Community assignment.
+- Tenant status.
+- Effective subscription permissions.
+
+Access must be denied by default.
+
+A user must never access another Tenant's data by supplying a different TenantId or CommunityId.
+
+## Authorization Strategy
+
+Tenant isolation must be enforced centrally through authorization infrastructure.
+
+The API host will provide cross-module adapters.
+
+The Tenancy module owns membership, scope and Community assignment decisions.
+
+Community and Accounting must apply tenant-aware data filtering as an additional defense layer.
+
+Authorization must not rely exclusively on frontend filtering or user-supplied identifiers.
+
+## Cross-Module Communication
+
+1. No direct ProjectReference between business modules.
+2. Community references in Tenancy are logical UUID references.
+3. Cross-module validation uses explicit application contracts.
+4. The API host provides adapters for cross-module communication.
+5. No module may directly access another module's DbContext.
+
+## Accounting Relationship
+
+Accounting records must be associated with their Community.
+
+The approved physical foreign-key exception between Accounting and Community is governed by ADR-005.
+
+Accounting must not depend on Community assemblies or domain entities.
+
+## Consequences
+
+### Positive
+
+- Clear Tenant ownership.
+- Support for multiple Communities per Tenant.
+- Historical assignment tracking.
+- Centralized authorization.
+- Reduced risk of cross-tenant data leakage.
+- Support for future property management companies.
+
+### Negative
+
+- Community access requires assignment validation.
+- Cross-module operations require explicit contracts.
+- Tenant-aware queries require disciplined implementation.
+- Assignment history increases data model complexity.
+
+## Security Requirements
+
+- Default-deny authorization.
+- Tenant isolation tests using PostgreSQL.
+- No trust in TenantId supplied by clients.
+- Membership and assignment validation on every protected operation.
+- No physical deletion of business records with financial history.
+
+## Related Decisions
+
+- ADR-001: Modular Monolith Architecture
+- ADR-003: Shared Transactions and Onboarding
+- ADR-004: Subscription and Trial Management
+- ADR-005: Controlled Accounting-to-Community Foreign Key Exception

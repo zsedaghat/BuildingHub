@@ -1,4 +1,3 @@
-
 using BuildingHub.Modules.Tenancy.Application.Exceptions;
 using BuildingHub.SharedKernel.Exceptions;
 using Microsoft.AspNetCore.Http;
@@ -27,10 +26,26 @@ public sealed class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException)
+            when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             if (context.Response.HasStarted)
                 throw;
+
+            if (context.Request.Path.StartsWithSegments(
+                    "/api/auth",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                await HandleAuthenticationExceptionAsync(
+                    context,
+                    ex);
+
+                return;
+            }
 
             if (ex is ConcurrencyConflictException ||
                 ex is DbUpdateConcurrencyException)
@@ -47,7 +62,6 @@ public sealed class ExceptionHandlingMiddleware
             }
 
             context.Response.Clear();
-            context.Response.ContentType = "application/problem+json";
 
             var duplicateMessage = GetDuplicateMessage(ex);
 
@@ -121,9 +135,48 @@ public sealed class ExceptionHandlingMiddleware
             };
 
             await context.Response.WriteAsJsonAsync(
-                response,
-                cancellationToken: context.RequestAborted);
+     response,
+     options: null,
+     contentType: "application/problem+json",
+     cancellationToken: context.RequestAborted);
         }
+    }
+
+    private async Task HandleAuthenticationExceptionAsync(
+        HttpContext context,
+        Exception exception)
+    {
+        _logger.LogError(
+            "Authentication request failed. " +
+            "ExceptionType: {ExceptionType}, " +
+            "TraceId: {TraceId}",
+            exception.GetType().FullName,
+            context.TraceIdentifier);
+
+        context.Response.Clear();
+
+        context.Response.StatusCode =
+            StatusCodes.Status500InternalServerError;
+
+        context.Response.Headers["Cache-Control"] =
+            "no-store, no-cache";
+
+        context.Response.Headers["Pragma"] =
+            "no-cache";
+
+        var response = new
+        {
+            title = "Internal server error",
+            status = StatusCodes.Status500InternalServerError,
+            detail = "The authentication request could not be completed.",
+            traceId = context.TraceIdentifier
+        };
+
+        await context.Response.WriteAsJsonAsync(
+     response,
+     options: null,
+     contentType: "application/problem+json",
+     cancellationToken: context.RequestAborted);
     }
 
     private static string? GetDuplicateMessage(

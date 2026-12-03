@@ -85,6 +85,11 @@ namespace BuildingHub.Modules.Identity.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex("PhoneNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_identity_users_phone_number")
+                        .HasFilter("\"PhoneNumber\" IS NOT NULL");
+
                     b.ToTable("AspNetUsers", "identity");
                 });
 
@@ -162,6 +167,148 @@ namespace BuildingHub.Modules.Identity.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_phone_otp_purpose", "purpose IN ('Login', 'ConfirmPhone', 'ChangePhone')");
 
                             t.HasCheckConstraint("ck_phone_otp_status", "status IN ('Active', 'Consumed', 'Superseded', 'Expired', 'Locked')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildingHub.Modules.Identity.Infrastructure.Identity.RefreshToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<Guid?>("ReplacedByTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaced_by_token_id");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_refresh_tokens_expiration");
+
+                    b.HasIndex("ReplacedByTokenId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refresh_tokens_replacement")
+                        .HasFilter("replaced_by_token_id IS NOT NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refresh_tokens_hash");
+
+                    b.HasIndex("SessionId", "ReplacedByTokenId");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_RefreshToken_SessionId")
+                        .HasDatabaseName("ix_refresh_tokens_session_id");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_RefreshToken_Unconsumed")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refresh_tokens_unconsumed")
+                        .HasFilter("consumed_at_utc IS NULL AND revoked_at_utc IS NULL");
+
+                    b.ToTable("refresh_tokens", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_refresh_tokens_consumption", "consumed_at_utc IS NULL OR (consumed_at_utc >= created_at_utc AND consumed_at_utc < expires_at_utc)");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_expiration", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_hash", "token_hash ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_replacement", "replaced_by_token_id IS NULL OR consumed_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_revocation", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_self_replacement", "replaced_by_token_id IS NULL OR replaced_by_token_id <> id");
+                        });
+                });
+
+            modelBuilder.Entity("BuildingHub.Modules.Identity.Infrastructure.Identity.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AbsoluteExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("absolute_expires_at_utc");
+
+                    b.Property<int>("ClientType")
+                        .HasColumnType("integer")
+                        .HasColumnName("client_type");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_name");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("revocation_reason");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AbsoluteExpiresAtUtc")
+                        .HasDatabaseName("ix_user_sessions_expiration");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_UserSession_NotRevoked")
+                        .HasDatabaseName("ix_user_sessions_not_revoked")
+                        .HasFilter("revoked_at_utc IS NULL");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_UserSession_UserId")
+                        .HasDatabaseName("ix_user_sessions_user_id");
+
+                    b.ToTable("user_sessions", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_user_sessions_client_type", "client_type IN (1, 2)");
+
+                            t.HasCheckConstraint("ck_user_sessions_expiration", "absolute_expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_user_sessions_last_seen", "last_seen_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_user_sessions_revocation", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_user_sessions_revocation_reason", "revocation_reason IS NULL OR revoked_at_utc IS NOT NULL");
                         });
                 });
 
@@ -293,6 +440,30 @@ namespace BuildingHub.Modules.Identity.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", "identity");
+                });
+
+            modelBuilder.Entity("BuildingHub.Modules.Identity.Infrastructure.Identity.RefreshToken", b =>
+                {
+                    b.HasOne("BuildingHub.Modules.Identity.Infrastructure.Identity.UserSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BuildingHub.Modules.Identity.Infrastructure.Identity.RefreshToken", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId", "ReplacedByTokenId")
+                        .HasPrincipalKey("SessionId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("BuildingHub.Modules.Identity.Infrastructure.Identity.UserSession", b =>
+                {
+                    b.HasOne("BuildingHub.Modules.Identity.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

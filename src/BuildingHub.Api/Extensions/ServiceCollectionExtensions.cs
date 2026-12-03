@@ -3,12 +3,13 @@ using BuildingHub.Api.Services;
 using BuildingHub.Modules.Accounting.Application.Abstractions;
 using BuildingHub.Modules.Accounting.Infrastructure.Persistence;
 using BuildingHub.Modules.Accounting.Infrastructure.Repositories;
-
 using BuildingHub.Modules.Community.Application.Abstractions;
 using BuildingHub.Modules.Community.Application.Buildings.Create;
 using BuildingHub.Modules.Community.Application.Buildings.Delete;
 using BuildingHub.Modules.Community.Application.Buildings.GetById;
 using BuildingHub.Modules.Community.Application.Buildings.GetList;
+using BuildingHub.Modules.Community.Application.Buildings.Settings.Get;
+using BuildingHub.Modules.Community.Application.Buildings.Settings.Update;
 using BuildingHub.Modules.Community.Application.Buildings.Update;
 using BuildingHub.Modules.Community.Application.Communities.Create;
 using BuildingHub.Modules.Community.Application.Communities.Delete;
@@ -44,18 +45,15 @@ using BuildingHub.Modules.Community.Application.Units.GetList;
 using BuildingHub.Modules.Community.Application.Units.Update;
 using BuildingHub.Modules.Community.Infrastructure.Persistence;
 using BuildingHub.Modules.Community.Infrastructure.Repositories;
-
+using BuildingHub.Modules.Identity.Application.Authentication.RequestLoginOtp;
+using BuildingHub.Modules.Identity.Infrastructure.DependencyInjection;
+using BuildingHub.Modules.Reference.Infrastructure.DependencyInjection;
 using BuildingHub.Modules.Tenancy.Application.Abstractions;
 using BuildingHub.Modules.Tenancy.Application.Tenants.Create;
 using BuildingHub.Modules.Tenancy.Infrastructure.Persistence;
 using BuildingHub.Modules.Tenancy.Infrastructure.Repositories;
-
-using BuildingHub.Modules.Identity.Infrastructure.DependencyInjection;
-using BuildingHub.Modules.Reference.Infrastructure.DependencyInjection;
-
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using BuildingHub.Modules.Identity.Application.Authentication.RequestLoginOtp;
 
 namespace BuildingHub.Api.Extensions;
 
@@ -91,7 +89,14 @@ public static class ServiceCollectionExtensions
                 npgsql => npgsql.MigrationsHistoryTable(
                     "__EFMigrationsHistory_Tenancy")));
 
+        // Identity
         services.AddIdentityInfrastructure(connectionString);
+
+        // JWT Authentication Infrastructure
+        services.AddJwtInfrastructure(configuration);
+        services.AddSessionInfrastructure(configuration);
+
+        // Reference
         services.AddReferenceInfrastructure(connectionString);
 
         // MediatR
@@ -163,6 +168,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetUnitPersonsByPersonIdQueryHandler>();
         services.AddScoped<UpdateUnitPersonCommandHandler>();
         services.AddScoped<DeleteUnitPersonCommandHandler>();
+
+        // Building Settings
+        services.AddScoped<GetBuildingSettingsQueryHandler>();
+        services.AddScoped<UpdateBuildingSettingsCommandHandler>();
 
         // Accounting
         services.AddScoped<IChargeRepository, ChargeRepository>();

@@ -48,5 +48,8 @@ public class CommunityDbContext : DbContext
 
         modelBuilder.ApplyConfiguration(
             new UnitPersonConfiguration());
+
+        modelBuilder.ApplyConfiguration(
+           new BuildingSettingsConfiguration());
     }
 }

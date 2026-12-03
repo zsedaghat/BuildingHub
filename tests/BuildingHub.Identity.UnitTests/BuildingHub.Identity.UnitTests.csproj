@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Identity\BuildingHub.Modules.Identity.Application\BuildingHub.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\BuildingHub.Modules.Identity.Infrastructure\BuildingHub.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\BuildingHub.Modules.Identity.Domain\BuildingHub.Modules.Identity.Domain.csproj" />
   </ItemGroup>
 
 </Project>

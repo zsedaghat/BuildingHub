@@ -54,9 +54,8 @@ public static class IdentityServiceCollectionExtensions
 
         services.AddSingleton<IOtpCodeService, OtpCodeService>();
         services.AddScoped<IOtpAttemptRepository, OtpAttemptRepository>();
-        services.AddScoped<
-    IOtpChallengeRepository,
-    OtpChallengeRepository>();
+        services.AddScoped<IOtpChallengeRepository,OtpChallengeRepository>();
+        services.AddScoped<IIdentityAccountService, IdentityAccountService>();
         return services;
     }
 }

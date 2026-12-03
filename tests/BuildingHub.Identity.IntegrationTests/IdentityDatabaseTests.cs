@@ -1,8 +1,10 @@
 ﻿
-using System.Text.Json;
+using BuildingHub.Identity.IntegrationTests.Infrastructure;
 using Npgsql;
+using System.Text.Json;
 using Xunit;
 
+[Collection(IdentityDatabaseCollection.Name)]
 public class IdentityDatabaseTests
 {
     [Fact]

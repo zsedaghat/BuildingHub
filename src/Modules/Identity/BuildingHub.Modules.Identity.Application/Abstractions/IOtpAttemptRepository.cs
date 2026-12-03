@@ -3,7 +3,7 @@ namespace BuildingHub.Modules.Identity.Application.Abstractions;
 
 public interface IOtpAttemptRepository
 {
-    Task<OtpVerificationResult> VerifyAndConsumeAsync(
+    Task<OtpVerificationOutcome> VerifyAndConsumeAsync(
         Guid challengeId,
         string code,
         CancellationToken cancellationToken = default);

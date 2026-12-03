@@ -1,0 +1,185 @@
+# ADR-005: Controlled Accounting-to-Community Foreign Key Exception
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+
+## Context
+
+BuildingHub follows a Modular Monolith architecture.
+
+Business modules must remain independent and must not reference other modules' assemblies, DbContexts or domain entities.
+
+However, Accounting manages financial records associated with Communities, Buildings, Units and Persons.
+
+Financial integrity is critical.
+
+A logical reference alone cannot guarantee that an Accounting record references a Unit or Person belonging to the correct Community.
+
+ADR-001 establishes logical references as the default cross-module relationship strategy.
+
+This ADR defines one controlled physical foreign-key exception.
+
+## Decision
+
+A physical foreign-key relationship between Accounting and Community is explicitly permitted.
+
+This is the only approved physical foreign-key exception between business modules.
+
+The existing physical reference to `reference.currency` remains permitted.
+
+The exception applies only to database-level integrity.
+
+It does not permit application-level assembly dependencies.
+
+## Scope
+
+The approved relationship is:
+
+`Accounting → Community`
+
+Accounting records must identify their owning Community.
+
+The relevant Community-owned entities must support composite references using:
+
+- `community_id`
+- `id`
+
+The Community tables `unit` and `person` must expose unique constraints on:
+
+- `(community_id, id)`
+
+The actual database table and column names must follow the final Community schema and snake_case conventions.
+
+## Database Implementation
+
+The foreign keys must be created through SQL in Accounting-owned migrations.
+
+Example:
+
+```sql
+FOREIGN KEY (community_id, unit_id)
+REFERENCES community.unit (community_id, id)
+ON DELETE RESTRICT
+ON UPDATE RESTRICT;
+```
+
+Person references must follow the same ownership pattern when required by the Accounting model.
+
+The foreign-key constraints must:
+
+1. Be created only in Accounting migrations.
+2. Use composite keys.
+3. Reference the owning Community.
+4. Use `ON DELETE RESTRICT`.
+5. Use `ON UPDATE RESTRICT`.
+6. Never use CASCADE.
+7. Be named explicitly and consistently.
+
+The exact constraints must be implemented according to the final Accounting Slice 1 ERD.
+
+## EF Core Rules
+
+Accounting must not model Community entities or relationships in its EF Core domain model.
+
+Specifically:
+
+- No navigation properties to Community entities.
+- No Community entity references.
+- No Community DbContext references.
+- No ProjectReference to Community projects.
+- No direct dependency on Community configurations.
+
+The physical constraints are database-level protections managed by SQL migrations.
+
+## Module Dependency Rules
+
+The following dependency is prohibited:
+
+`Accounting.Infrastructure → Community.Domain`
+
+The existing ProjectReference from Accounting.Infrastructure to Community.Domain must be removed.
+
+Cross-module validation must use explicit application contracts.
+
+The API host may provide adapters that validate Community, Building, Unit and Person ownership.
+
+## Migration Ordering
+
+Community must be migrated before Accounting.
+
+The deployment order is:
+
+1. Apply Reference migrations.
+2. Apply Identity migrations.
+3. Apply Tenancy migrations.
+4. Apply Community migrations.
+5. Apply Accounting migrations.
+
+The exact migration dependency order must be documented in deployment procedures.
+
+The composite foreign keys must not be introduced before the required Community columns and unique constraints exist.
+
+## Implementation Timing
+
+This exception must be implemented during Accounting Slice 1.
+
+Before implementation:
+
+- Community schema alignment must be completed.
+- `community_id` must exist on Unit and Person.
+- Composite unique constraints must be available.
+- Accounting must contain the corresponding Community ownership identifiers.
+
+No premature foreign-key migration is permitted.
+
+## Testing Requirements
+
+PostgreSQL integration tests must verify:
+
+1. A valid Unit reference is accepted.
+2. A Unit from another Community is rejected.
+3. A valid Person reference is accepted.
+4. A Person from another Community is rejected.
+5. Deletion of referenced records is rejected.
+6. Updates to referenced composite key values are rejected.
+7. The physical constraints exist in the actual PostgreSQL database.
+
+Architecture tests must also verify:
+
+- No ProjectReference exists between business modules.
+- Accounting.Infrastructure does not reference Community assemblies.
+- Accounting does not access Community DbContext.
+- The approved physical foreign keys exist in PostgreSQL.
+
+## Future Extraction
+
+If Accounting is extracted into an independent service or database in the future, this physical foreign-key relationship must be replaced with logical references.
+
+The replacement must preserve equivalent integrity through explicit ownership validation, integration contracts and consistency tests.
+
+The current exception must not prevent future module extraction.
+
+## Accepted Trade-offs
+
+### Benefits
+
+- Strong database-level financial integrity.
+- Protection against cross-Community Unit and Person references.
+- No application assembly dependency.
+- No direct DbContext dependency.
+- Additional defense against incorrect financial associations.
+
+### Costs
+
+- Community must be deployed before Accounting.
+- Accounting migrations depend on Community database structures.
+- Independent database extraction requires redesign of these constraints.
+
+These costs are explicitly accepted.
+
+## Related Decisions
+
+- ADR-001: Modular Monolith Architecture
+- ADR-002: Tenant Isolation and Community Ownership
+- ADR-003: Shared Transactions and Tenant Onboarding
+- ADR-004: Subscription and Trial Management

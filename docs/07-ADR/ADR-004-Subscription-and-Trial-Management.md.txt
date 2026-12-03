@@ -1,0 +1,312 @@
+# ADR-004: Subscription, Trial and License Management
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+
+## Context
+
+BuildingHub is a commercial SaaS platform.
+
+The platform must support individual building managers initially while remaining capable of serving property management companies managing multiple Communities and Buildings.
+
+The commercial model must support:
+
+- 30-day free Trial.
+- Monthly and yearly subscriptions.
+- Configurable subscription plans.
+- Building and Unit limits.
+- Feature-based entitlements.
+- Payment confirmation.
+- Subscription renewal and expiration.
+- Read-only access after expiration.
+- Future expansion to online payment gateways.
+
+Subscription management must remain separate from Accounting, which handles financial operations inside buildings.
+
+## Decision
+
+A dedicated module named `Subscription` will be introduced.
+
+Subscription will be responsible for:
+
+- Subscription plans.
+- Tenant subscriptions.
+- Trial management.
+- Subscription lifecycle.
+- License and entitlement management.
+- Subscription payment records.
+- Subscription renewal and expiration.
+
+A separate Billing module will not be introduced in the initial version.
+
+It may be extracted later if payment gateways, invoicing, tax management, coupons, multiple currencies or more complex billing workflows justify a separate bounded context.
+
+## Ownership Model
+
+Each Tenant has at most one current subscription.
+
+The subscription belongs to the Tenant, not to an individual Building or Community.
+
+A Tenant may manage multiple Communities and Buildings according to its subscription entitlements.
+
+The commercial model must support both:
+
+- Individual building managers.
+- Property management companies managing multiple buildings.
+
+## Initial Subscription Plans
+
+Plans must be configurable through the system rather than hardcoded into business handlers.
+
+Each plan may define:
+
+- Maximum number of Buildings.
+- Maximum number of Units.
+- Available features.
+- Monthly price.
+- Yearly price.
+- Currency.
+- Active or inactive status.
+
+Exact prices and plan limits are business configuration decisions and are not fixed by this ADR.
+
+## Initial Data Model
+
+The initial Subscription design will contain three primary tables.
+
+These tables are design decisions and must be reviewed against the final ERD before implementation.
+
+### 1. subscription.plan
+
+Responsibilities:
+
+- Define available commercial plans.
+- Store configurable limits and features.
+- Store monthly and yearly prices.
+
+Main fields:
+
+- `id`
+- `code`
+- `name`
+- `status`
+- `max_buildings`
+- `max_units`
+- `features` (jsonb)
+- `monthly_price`
+- `yearly_price`
+- `currency_code`
+- `created_at_utc`
+- `updated_at_utc`
+
+Constraints:
+
+- Unique plan code.
+- Currency references `reference.currency`.
+- Feature keys must be validated by application code.
+
+### 2. subscription.tenant_subscription
+
+Responsibilities:
+
+- Represent the current subscription of a Tenant.
+- Store Trial and paid subscription periods.
+- Preserve the limits granted at subscription activation.
+
+Main fields:
+
+- `id`
+- `tenant_id`
+- `plan_id`
+- `billing_period`
+- `status`
+- `trial_ends_at_utc`
+- `period_end_utc`
+- `max_buildings`
+- `max_units`
+- `features`
+- `version`
+- `created_at_utc`
+- `updated_at_utc`
+
+Constraints:
+
+- Unique `tenant_id`.
+- Tenant ID is a logical reference to Tenancy.
+- No physical FK to the Tenancy schema.
+- Subscription version supports optimistic concurrency.
+
+### 3. subscription.subscription_payment
+
+Responsibilities:
+
+- Track payments related to SaaS subscriptions.
+- Preserve payment and confirmation history.
+- Support manual payment confirmation initially.
+
+Main fields:
+
+- `id`
+- `subscription_id`
+- `plan_id`
+- `amount`
+- `currency_code`
+- `billing_period`
+- `covers_from_utc`
+- `covers_to_utc`
+- `status`
+- `reference_number`
+- `submitted_by_user_id`
+- `confirmed_by_user_id`
+- `confirmed_at_utc`
+- `created_at_utc`
+
+Constraints:
+
+- Subscription payment references its own Subscription module records.
+- User IDs are logical references to Identity.
+- Reference number has a unique partial constraint when present.
+- Payment history must not be physically deleted.
+
+## Trial Policy
+
+The initial commercial policy provides a 30-day free Trial.
+
+Trial initialization must happen through the authorized onboarding workflow.
+
+Rules:
+
+1. Trial is created automatically during successful Tenant onboarding.
+2. Trial duration is 30 days.
+3. Trial must not be created through an unrestricted public endpoint.
+4. Each Tenant can have only one current subscription.
+5. Unique `tenant_id` prevents duplicate current subscriptions.
+6. Trial eligibility and abuse prevention policies may be expanded later.
+
+The initial implementation does not guarantee one Trial per email or organization across different Tenants. Such anti-abuse policies require a separate decision.
+
+## Effective Subscription State
+
+Subscription access must be calculated using subscription status and UTC timestamps.
+
+The system must distinguish:
+
+- Trial
+- Active
+- Cancelled
+- Expired
+- ReadOnly (effective access state)
+
+ReadOnly is an effective access state and does not have to be stored as a database status.
+
+A scheduled background job may send expiration notifications.
+
+The correctness of subscription access must not depend on a scheduled job updating database statuses.
+
+## Subscription Entitlements
+
+The Subscription module owns the commercial limits and feature entitlements.
+
+Examples:
+
+- Maximum Buildings.
+- Maximum Units.
+- Accounting features.
+- Additional premium features.
+
+Entitlements must be evaluated centrally.
+
+Client-supplied limits must never be trusted.
+
+Subscription plan changes must not silently modify existing customer entitlements.
+
+The subscription must preserve a snapshot of granted limits and features.
+
+## Expiration Policy
+
+After subscription expiration:
+
+- Business data must not be deleted.
+- Tenant membership history must remain intact.
+- Read operations may remain available.
+- Write operations must be restricted according to the ReadOnly policy.
+- The customer must be able to renew or upgrade the subscription.
+- Expiration must not automatically close the Tenant.
+
+Grace periods and data retention duration remain open business decisions.
+
+## Payment Policy
+
+The initial release supports manual payment confirmation.
+
+Payment workflow:
+
+1. Customer submits payment information.
+2. Payment is recorded as Pending.
+3. An authorized platform operator verifies payment.
+4. Payment becomes Confirmed or Rejected.
+5. Subscription period is activated or extended only after successful confirmation.
+6. Every confirmation action must be auditable.
+
+A client request alone must never activate a paid subscription.
+
+Online payment gateways are deferred to a later phase.
+
+## Transaction Rules
+
+Subscription activation during onboarding must participate in the shared transaction described in ADR-003.
+
+Payment confirmation and subscription period updates must be atomic within the Subscription module.
+
+Idempotency and concurrency controls must prevent duplicate activation or renewal.
+
+## Module Boundaries
+
+1. Subscription must not reference Tenancy, Community or Accounting assemblies.
+2. Tenant IDs are logical references.
+3. Identity user IDs are logical references.
+4. Currency references `reference.currency`.
+5. Cross-module access decisions must use explicit application contracts.
+6. Subscription access must be exposed through an interface such as `ISubscriptionAccessReader`.
+7. Subscription initialization must be exposed through an interface such as `ISubscriptionStarter`.
+8. API hosts the required adapters and orchestration.
+
+## Consequences
+
+### Positive
+
+- Supports individual buildings and large property management companies.
+- Commercial rules remain separate from building accounting.
+- Configurable subscription plans.
+- Centralized license and entitlement evaluation.
+- Future payment gateway integration.
+- Data preservation after expiration.
+- No direct dependency between Subscription and Tenancy assemblies.
+
+### Negative
+
+- Subscription limits must be checked during relevant business operations.
+- Shared transaction coordination is required during onboarding.
+- Payment confirmation requires authorization and audit.
+- Plan changes and subscription renewals require concurrency protection.
+
+## Deferred Features
+
+The following features are not required for the initial implementation:
+
+- Online payment gateway.
+- Automatic payment retry.
+- Coupons and promotional codes.
+- Proration.
+- Formal tax invoices.
+- Multiple payment providers.
+- Advanced anti-abuse Trial policies.
+- Automated subscription dunning.
+- Subscription migration between Tenants.
+
+## Related Decisions
+
+- ADR-001: Modular Monolith Architecture
+- ADR-002: Tenant Isolation and Community Ownership
+- ADR-003: Shared Transactions and Tenant Onboarding
+- ADR-005: Controlled Accounting-to-Community Foreign Key Exception

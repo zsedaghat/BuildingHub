@@ -1,5 +1,4 @@
-﻿
-using System.Text.Json;
+﻿using System.Text.Json;
 using BuildingHub.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -30,14 +29,28 @@ public static class IdentityTestDatabase
         if (!string.Equals(
                 builder.Database,
                 "BuildingHub_Test",
-                StringComparison.OrdinalIgnoreCase))
+                StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
                 "Tests must use BuildingHub_Test database.");
         }
 
         return new DbContextOptionsBuilder<IdentityDbContext>()
-            .UseNpgsql(connectionString)
+            .UseNpgsql(
+                builder.ConnectionString,
+                options => options.MigrationsHistoryTable(
+                    "__EFMigrationsHistory",
+                    "identity"))
             .Options;
+    }
+
+    public static async Task InitializeAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext =
+            new IdentityDbContext(CreateOptions());
+
+        await dbContext.Database.MigrateAsync(
+            cancellationToken);
     }
 }

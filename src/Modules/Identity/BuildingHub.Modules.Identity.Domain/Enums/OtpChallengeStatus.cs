@@ -1,5 +1,4 @@
-﻿
-namespace BuildingHub.Modules.Identity.Infrastructure.Identity;
+﻿namespace BuildingHub.Modules.Identity.Domain.Enums;
 
 public enum OtpChallengeStatus
 {

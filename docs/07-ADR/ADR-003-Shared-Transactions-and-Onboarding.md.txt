@@ -1,0 +1,156 @@
+# ADR-003: Shared Transactions and Tenant Onboarding
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+
+## Context
+
+BuildingHub requires a controlled onboarding process that creates:
+
+1. A new Identity user.
+2. A new Tenant.
+3. The first TenantAdmin membership.
+4. An initial 30-day Trial subscription.
+
+These operations span multiple modules and must not leave partially created business records.
+
+The current implementation uses multiple DbContexts and independent repositories. A shared transaction strategy has not yet been implemented.
+
+## Decision
+
+BuildingHub will use a shared PostgreSQL transaction for operations that require atomic writes across multiple modules.
+
+A shared transaction abstraction will be introduced:
+
+`ISharedTransaction`
+
+It will coordinate a single database connection and transaction across participating DbContexts.
+
+The API host will orchestrate cross-module onboarding through a dedicated use case.
+
+## Onboarding Use Case
+
+The onboarding workflow will be implemented in:
+
+`BuildingHub.Api/UseCases/Onboarding/RegisterTenantHandler.cs`
+
+The workflow will perform the following operations:
+
+1. Validate the registration request.
+2. Validate the idempotency key.
+3. Register the user through the Identity module.
+4. Create the Tenant through the Tenancy module.
+5. Create the initial TenantAdmin membership with `ScopeMode.All`.
+6. Start a 30-day Trial subscription through the Subscription module.
+7. Commit the shared transaction.
+8. Send the email verification message after successful commit.
+
+If any database operation fails before commit, all participating writes must roll back.
+
+## Module Responsibilities
+
+### Identity
+
+- Owns user registration and identity records.
+- Exposes an application contract such as `IUserRegistrar`.
+- Does not depend on Tenancy or Subscription.
+- Must use the shared transaction when participating in onboarding.
+
+### Tenancy
+
+- Owns Tenant creation.
+- Owns initial TenantAdmin membership creation.
+- Owns membership and scope rules.
+- Exposes an application contract such as `ITenantProvisioner`.
+
+### Subscription
+
+- Owns Trial creation.
+- Owns subscription lifecycle and entitlement rules.
+- Exposes an application contract such as `ISubscriptionStarter`.
+
+### API Host
+
+- Orchestrates the onboarding use case.
+- Coordinates the shared transaction.
+- Provides cross-module adapters.
+- Does not own business entities or module persistence.
+
+## Shared Transaction Rules
+
+1. A single Npgsql connection must be shared between participating DbContexts.
+2. All participating DbContexts must enlist in the same database transaction.
+3. ASP.NET Core Identity operations must participate through the same Identity DbContext and transaction.
+4. Repositories must not independently commit changes.
+5. The application use case or transaction coordinator owns commit and rollback.
+6. The transaction must be disposed safely after completion.
+7. Cross-module operations that do not require atomic writes must not be forced into a shared transaction.
+
+## Repository Rules
+
+New repositories participating in shared transactions must:
+
+- Add or modify tracked entities.
+- Avoid calling `SaveChangesAsync` independently.
+- Allow the transaction coordinator to persist changes.
+- Respect the supplied cancellation token.
+
+Existing repositories do not need an immediate full rewrite. New cross-module workflows must follow this rule.
+
+## Idempotency
+
+Public onboarding requests must support an idempotency key.
+
+The system must prevent duplicate Tenant creation when the same registration request is retried.
+
+Idempotency records and their persistence strategy must be defined before public onboarding is released.
+
+## Security
+
+- Public registration must be rate-limited.
+- Email verification must be supported.
+- Initial TenantAdmin creation must only happen through the authorized onboarding workflow.
+- `CreateMembershipCommand` must not be exposed as a public Bootstrap endpoint.
+- Platform Tenant creation must use a separate authorized administrative workflow.
+- Tenant IDs and roles supplied by clients must not be trusted.
+
+## Email and External Side Effects
+
+Email delivery must happen after successful database commit.
+
+External services must not be treated as participants in the PostgreSQL transaction.
+
+An Outbox mechanism may be introduced later when reliable delivery and retry requirements justify it.
+
+## Failure Handling
+
+- Database failures must roll back all participating writes.
+- Duplicate registration attempts must be handled through idempotency.
+- Identity validation failures must prevent Tenant creation.
+- Tenant provisioning failures must prevent Trial creation.
+- Subscription initialization failures must prevent the onboarding transaction from committing.
+
+## Consequences
+
+### Positive
+
+- Atomic onboarding.
+- No partially created Tenant.
+- Consistent initial administrator assignment.
+- Consistent Trial initialization.
+- Clear separation of module responsibilities.
+- No direct module-to-module assembly dependency.
+
+### Negative
+
+- Shared connection and transaction coordination add infrastructure complexity.
+- DbContext lifetimes must be carefully managed.
+- Identity integration requires explicit transaction enlistment.
+- Cross-module integration tests are required.
+
+## Related Decisions
+
+- ADR-001: Modular Monolith Architecture
+- ADR-002: Tenant Isolation and Community Ownership
+- ADR-004: Subscription and Trial Management
+- ADR-005: Controlled Accounting-to-Community Foreign Key Exception

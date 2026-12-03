@@ -19,21 +19,23 @@ public class PersonsController : ControllerBase
     private readonly DeletePersonCommandHandler _deleteHandler;
     private readonly GetPersonByMobileQueryHandler _getByMobileHandler;
 
+
     public PersonsController(
         CreatePersonCommandHandler createHandler,
         GetPersonsQueryHandler getListHandler,
         GetPersonByIdQueryHandler getByIdHandler,
         UpdatePersonCommandHandler updateHandler,
         DeletePersonCommandHandler deleteHandler,
-         GetPersonByMobileQueryHandler getByMobileHandler)
+        GetPersonByMobileQueryHandler getByMobileHandler)
     {
         _createHandler = createHandler;
         _getListHandler = getListHandler;
         _getByIdHandler = getByIdHandler;
         _updateHandler = updateHandler;
         _deleteHandler = deleteHandler;
-        _getByIdHandler = getByIdHandler;
+        _getByMobileHandler = getByMobileHandler;
     }
+
 
     [HttpPost]
     public async Task<IActionResult> Create(

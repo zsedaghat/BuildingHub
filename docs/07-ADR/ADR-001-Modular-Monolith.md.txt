@@ -1,0 +1,87 @@
+# ADR-001: Modular Monolith Architecture
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+- **Decision:** Modular Monolith with Clean Architecture
+
+## Context
+
+BuildingHub is a commercial SaaS platform for residential buildings, commercial properties, and property management companies.
+
+The platform must support:
+- Individual building managers.
+- Tenants managing multiple communities.
+- Property management companies managing multiple buildings.
+- Subscription plans with configurable limits.
+- Future expansion without major architectural rewrites.
+
+## Decision
+
+BuildingHub will use a Modular Monolith architecture based on Clean Architecture principles.
+
+The initial deployment will use:
+- One ASP.NET Core API host.
+- One PostgreSQL database.
+- Independent business modules.
+- Separate database schemas for modules.
+- Explicit contracts for cross-module communication.
+
+Microservices and separate databases per Tenant are not required at this stage.
+
+## Module Boundaries
+
+| Module | Responsibility |
+|---|---|
+| Identity | User authentication and platform identity |
+| Tenancy | Tenant lifecycle, memberships, scopes and community assignments |
+| Community | Communities, buildings, floors, units and people |
+| Accounting | Building financial operations |
+| Reference | Shared reference data such as currencies |
+| Subscription | Plans, trials, subscriptions and entitlements |
+
+## Dependency Rules
+
+1. Modules must not reference another module's assemblies directly.
+2. Cross-module communication must use explicit application contracts.
+3. API acts as the Composition Root and hosts cross-module adapters.
+4. Each module owns its domain model, application logic and persistence.
+5. Cross-module database relationships must follow explicitly approved ADR exceptions.
+6. SharedKernel must contain only genuinely shared abstractions and primitives.
+
+## Database Strategy
+
+- A single PostgreSQL database.
+- Separate schemas owned by modules.
+- Cross-module references are logical by default.
+- Approved physical foreign-key exceptions are documented separately.
+- Each module owns its migrations.
+
+## Future Scalability
+
+The architecture must allow:
+- Additional modules.
+- Larger Tenants.
+- Configurable subscription plans.
+- Increased building and unit limits.
+- Eventual extraction of selected modules into independent services when justified.
+
+## Consequences
+
+### Positive
+- Lower operational complexity.
+- Clear module ownership.
+- Independent domain evolution.
+- Easier testing and maintenance.
+- Future extraction remains possible.
+
+### Negative
+- Cross-module transactions require explicit coordination.
+- Module boundaries must be enforced through architecture tests.
+- A shared database requires disciplined schema ownership.
+
+## Related Decisions
+
+- ADR-002: Tenant Isolation and Community Ownership
+- ADR-003: Shared Transactions and Onboarding
+- ADR-004: Subscription and Trial Management
+- ADR-005: Controlled Accounting-to-Community Foreign Key Exception

@@ -45,4 +45,15 @@ public sealed class BuildingRepository : Repository<Building>, IBuildingReposito
 
         return new PagedResult<Building>(items, effectivePageNumber, pageSize, totalCount);
     }
+
+    public async Task<Building?> GetByIdWithSettingsAsync(
+    Guid id,
+    CancellationToken cancellationToken = default)
+    {
+        return await Context.Buildings
+            .Include(x => x.Settings)
+            .FirstOrDefaultAsync(
+                x => x.Id == id,
+                cancellationToken);
+    }
 }

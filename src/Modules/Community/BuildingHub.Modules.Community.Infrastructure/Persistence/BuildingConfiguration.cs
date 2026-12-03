@@ -41,14 +41,22 @@ public sealed class BuildingConfiguration
             x.Name
         })
             .IsUnique()
-            .HasDatabaseName(
-                "ux_building_community_name");
+            .HasDatabaseName("ux_building_community_name");
 
         builder.HasOne<BuildingHub.Modules.Community.Domain.Entities.Community>()
             .WithMany()
             .HasForeignKey(x => x.CommunityId)
             .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_building_community");
+
+        // Required one-to-one relationship
+        builder.HasOne(x => x.Settings)
+            .WithOne()
+            .HasForeignKey<BuildingSettings>(
+                x => x.BuildingId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade)
             .HasConstraintName(
-                "fk_building_community");
+                "fk_building_settings_building");
     }
 }

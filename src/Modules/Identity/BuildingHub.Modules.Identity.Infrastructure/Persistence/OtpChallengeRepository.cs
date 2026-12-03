@@ -1,6 +1,7 @@
 ﻿
 using BuildingHub.Modules.Identity.Application.Abstractions;
-using BuildingHub.Modules.Identity.Infrastructure.Identity;
+using BuildingHub.Modules.Identity.Domain.Entities;
+using BuildingHub.Modules.Identity.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;

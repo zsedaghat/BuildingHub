@@ -13,4 +13,8 @@ public interface IBuildingRepository : IRepository<Building>
         int pageNumber,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<Building?> GetByIdWithSettingsAsync(
+    Guid id,
+    CancellationToken cancellationToken = default);
 }

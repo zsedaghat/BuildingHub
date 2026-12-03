@@ -2,14 +2,16 @@
 using System.Security.Cryptography;
 using BuildingHub.Identity.IntegrationTests.Infrastructure;
 using BuildingHub.Modules.Identity.Application.Abstractions;
+using BuildingHub.Modules.Identity.Domain.Entities;
+using BuildingHub.Modules.Identity.Domain.Enums;
 using BuildingHub.Modules.Identity.Infrastructure.Identity;
 using BuildingHub.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Xunit;
 
 namespace BuildingHub.Identity.IntegrationTests;
 
+[Collection(IdentityDatabaseCollection.Name)]
 public class PhoneOtpConcurrencyTests
 {
     private const string CorrectCode = "123456";
@@ -63,7 +65,7 @@ public class PhoneOtpConcurrencyTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task<OtpVerificationResult> VerifyAsync(
+    private static async Task<OtpVerificationOutcome> VerifyAsync(
         Guid id,
         string code,
         OtpCodeService codeService)
@@ -71,10 +73,12 @@ public class PhoneOtpConcurrencyTests
         await using var db = CreateDb();
 
         var repository = new OtpAttemptRepository(
-            db, codeService);
+            db,
+            codeService);
 
         return await repository.VerifyAndConsumeAsync(
-            id, code);
+            id,
+            code);
     }
 
     [Fact]
@@ -85,7 +89,10 @@ public class PhoneOtpConcurrencyTests
         var hmac = RandomNumberGenerator.GetBytes(32);
 
         await CreateChallengeAsync(
-            Guid.NewGuid(), phone, hmac, now);
+            Guid.NewGuid(),
+            phone,
+            hmac,
+            now);
 
         await using var db = CreateDb();
 
@@ -118,24 +125,37 @@ public class PhoneOtpConcurrencyTests
         var codeService = CreateCodeService();
 
         var hmac = codeService.ComputeHmac(
-            id, phone, CorrectCode);
+            id,
+            phone,
+            CorrectCode);
 
         await CreateChallengeAsync(
-            id, phone, hmac, DateTime.UtcNow);
+            id,
+            phone,
+            hmac,
+            DateTime.UtcNow);
 
         var results = await Task.WhenAll(
             Task.Run(() => VerifyAsync(
-                id, CorrectCode, codeService)),
+                id,
+                CorrectCode,
+                codeService)),
             Task.Run(() => VerifyAsync(
-                id, CorrectCode, codeService)));
+                id,
+                CorrectCode,
+                codeService)));
+
+        var successfulResult = Assert.Single(
+            results,
+            x => x.Result == OtpVerificationResult.Success);
+
+        Assert.Equal(
+            phone,
+            successfulResult.VerifiedPhoneE164);
 
         Assert.Single(
             results,
-            x => x == OtpVerificationResult.Success);
-
-        Assert.Single(
-            results,
-            x => x == OtpVerificationResult.Unavailable);
+            x => x.Result == OtpVerificationResult.Unavailable);
 
         await using var db = CreateDb();
 
@@ -151,6 +171,38 @@ public class PhoneOtpConcurrencyTests
     }
 
     [Fact]
+    public async Task Successful_Verification_Should_Return_Verified_Phone()
+    {
+        var id = Guid.NewGuid();
+        var phone = NewPhone();
+        var codeService = CreateCodeService();
+
+        var hmac = codeService.ComputeHmac(
+            id,
+            phone,
+            CorrectCode);
+
+        await CreateChallengeAsync(
+            id,
+            phone,
+            hmac,
+            DateTime.UtcNow);
+
+        var result = await VerifyAsync(
+            id,
+            CorrectCode,
+            codeService);
+
+        Assert.Equal(
+            OtpVerificationResult.Success,
+            result.Result);
+
+        Assert.Equal(
+            phone,
+            result.VerifiedPhoneE164);
+    }
+
+    [Fact]
     public async Task Wrong_Otp_Code_Should_Increase_Attempt_Count()
     {
         var id = Guid.NewGuid();
@@ -158,17 +210,26 @@ public class PhoneOtpConcurrencyTests
         var codeService = CreateCodeService();
 
         var hmac = codeService.ComputeHmac(
-            id, phone, CorrectCode);
+            id,
+            phone,
+            CorrectCode);
 
         await CreateChallengeAsync(
-            id, phone, hmac, DateTime.UtcNow);
+            id,
+            phone,
+            hmac,
+            DateTime.UtcNow);
 
         var result = await VerifyAsync(
-            id, WrongCode, codeService);
+            id,
+            WrongCode,
+            codeService);
 
         Assert.Equal(
             OtpVerificationResult.InvalidCode,
-            result);
+            result.Result);
+
+        Assert.Null(result.VerifiedPhoneE164);
 
         await using var db = CreateDb();
 
@@ -177,9 +238,11 @@ public class PhoneOtpConcurrencyTests
             .SingleAsync(x => x.Id == id);
 
         Assert.Equal(1, challenge.AttemptCount);
+
         Assert.Equal(
             OtpChallengeStatus.Active,
             challenge.Status);
+
         Assert.Null(challenge.ConsumedAtUtc);
     }
 
@@ -191,20 +254,27 @@ public class PhoneOtpConcurrencyTests
         var codeService = CreateCodeService();
 
         var hmac = codeService.ComputeHmac(
-            id, phone, CorrectCode);
+            id,
+            phone,
+            CorrectCode);
 
         await CreateChallengeAsync(
-            id, phone, hmac, DateTime.UtcNow,
+            id,
+            phone,
+            hmac,
+            DateTime.UtcNow,
             maxAttempts: 5);
 
         for (var i = 0; i < 5; i++)
         {
             var result = await VerifyAsync(
-                id, WrongCode, codeService);
+                id,
+                WrongCode,
+                codeService);
 
             Assert.Equal(
                 OtpVerificationResult.InvalidCode,
-                result);
+                result.Result);
         }
 
         await using (var db = CreateDb())
@@ -214,18 +284,24 @@ public class PhoneOtpConcurrencyTests
                 .SingleAsync(x => x.Id == id);
 
             Assert.Equal(5, challenge.AttemptCount);
+
             Assert.Equal(
                 OtpChallengeStatus.Locked,
                 challenge.Status);
+
             Assert.Null(challenge.ConsumedAtUtc);
         }
 
         var correctCodeResult = await VerifyAsync(
-            id, CorrectCode, codeService);
+            id,
+            CorrectCode,
+            codeService);
 
         Assert.Equal(
             OtpVerificationResult.Unavailable,
-            correctCodeResult);
+            correctCodeResult.Result);
+
+        Assert.Null(correctCodeResult.VerifiedPhoneE164);
     }
 
     [Fact]
@@ -236,7 +312,9 @@ public class PhoneOtpConcurrencyTests
         var codeService = CreateCodeService();
 
         var hmac = codeService.ComputeHmac(
-            id, phone, CorrectCode);
+            id,
+            phone,
+            CorrectCode);
 
         await CreateChallengeAsync(
             id,
@@ -245,11 +323,15 @@ public class PhoneOtpConcurrencyTests
             DateTime.UtcNow.AddMinutes(-10));
 
         var result = await VerifyAsync(
-            id, CorrectCode, codeService);
+            id,
+            CorrectCode,
+            codeService);
 
         Assert.Equal(
             OtpVerificationResult.Unavailable,
-            result);
+            result.Result);
+
+        Assert.Null(result.VerifiedPhoneE164);
 
         await using var db = CreateDb();
 
@@ -258,6 +340,7 @@ public class PhoneOtpConcurrencyTests
             .SingleAsync(x => x.Id == id);
 
         Assert.Null(challenge.ConsumedAtUtc);
+
         Assert.Equal(
             OtpChallengeStatus.Active,
             challenge.Status);
@@ -352,7 +435,10 @@ public class PhoneOtpConcurrencyTests
                 .ToListAsync();
 
             Assert.Single(challenges);
-            Assert.Equal(oldId, challenges[0].Id);
+
+            Assert.Equal(
+                oldId,
+                challenges[0].Id);
 
             Assert.Equal(
                 OtpChallengeStatus.Active,
